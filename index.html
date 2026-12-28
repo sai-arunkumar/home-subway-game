@@ -28,7 +28,7 @@
 
   <div id="overlay">
     <h1 style="font-size: 30px; color: #ffeb3b;">SUBWAY HOME RUNNER</h1>
-    <p><b>Camera Motion:</b> Stand in front of camera. Step Left/Right to dodge, Jump for Anti-Gravity, Squat to duck!</p>
+    <p><b>Camera Motion:</b> Prop phone steady, step back, and jump or step side-to-side!</p>
     <p><b>Touch / Keys:</b> Swipe or use Arrow keys anytime.</p>
     <button id="startBtn">Start Camera &amp; Play</button>
   </div>
@@ -97,7 +97,7 @@
     let coins = 0;
     let score = 0;
     let roadOffset = 0;
-    let items = []; // { type: 'train'|'coin', lane: 0..2, z: 0..1, color: string }
+    let items = [];
 
     function triggerJump() {
       if (!isJumping) {
@@ -163,55 +163,65 @@
       }
     });
 
-    // 4. Native Webcam Motion & Position Tracker (Zero External Libraries!)
+    // 4. Improved Webcam Motion Tracker (Ignores Background Flicker)
     const motionCanvas = document.createElement('canvas');
     motionCanvas.width = 64;
     motionCanvas.height = 48;
     const mCtx = motionCanvas.getContext('2d', { willReadFrequently: true });
     let prevFrame = null;
-    let baseCenterY = null;
+    let baseTopY = null;
+    let jumpCooldown = 0;
 
     document.getElementById('recalBtn').addEventListener('click', () => {
-      baseCenterY = null;
-      statusEl.innerText = 'Recalibrating...';
+      baseTopY = null;
+      statusEl.innerText = 'Stand still to reset...';
     });
 
     function processCameraMotion() {
+      if (jumpCooldown > 0) jumpCooldown--;
+
       if (video.readyState === video.HAVE_ENOUGH_DATA) {
         mCtx.drawImage(video, 0, 0, 64, 48);
         const frame = mCtx.getImageData(0, 0, 64, 48).data;
 
         if (prevFrame) {
-          let sumX = 0, sumY = 0, count = 0;
-          for (let y = 0; y < 48; y++) {
-            for (let x = 0; x < 64; x++) {
+          let sumX = 0, count = 0;
+          let highestY = 48;
+
+          for (let y = 4; y < 44; y++) {
+            for (let x = 4; x < 60; x++) {
               const i = (y * 64 + x) * 4;
               const diff = Math.abs(frame[i] - prevFrame[i]) +
                            Math.abs(frame[i+1] - prevFrame[i+1]) +
                            Math.abs(frame[i+2] - prevFrame[i+2]);
-              if (diff > 90) {
-                sumX += (64 - x); // Mirrored X
-                sumY += y;
+              if (diff > 140) {
+                sumX += (64 - x);
+                if (y < highestY) highestY = y;
                 count++;
               }
             }
           }
 
-          if (count > 25) {
+          if (count > 65) {
             const avgX = sumX / count;
-            const avgY = sumY / count;
-            if (baseCenterY === null) baseCenterY = avgY;
+            if (baseTopY === null) {
+              baseTopY = highestY;
+            } else {
+              baseTopY = baseTopY * 0.96 + highestY * 0.04;
+            }
 
-            // Left / Center / Right Lane
             if (avgX < 23) currentLane = 0;
             else if (avgX > 41) currentLane = 2;
             else currentLane = 1;
 
-            // Jump & Duck detection
-            if (avgY < baseCenterY - 5.5) triggerJump();
-            else if (avgY > baseCenterY + 6.5) triggerDuck();
+            if (highestY < baseTopY - 8 && jumpCooldown === 0) {
+              triggerJump();
+              jumpCooldown = 25;
+            } else if (highestY > baseTopY + 9) {
+              triggerDuck();
+            }
 
-            statusEl.innerText = 'Motion Active!';
+            statusEl.innerText = 'Body Tracked!';
           }
         }
         prevFrame = new Uint8ClampedArray(frame);
@@ -228,7 +238,7 @@
         });
         video.srcObject = stream;
         await video.play();
-        statusEl.innerText = 'Camera On - Move to play!';
+        statusEl.innerText = 'Camera On - Step back!';
         processCameraMotion();
       } catch (err) {
         statusEl.innerText = 'Swipe/Keys Mode (No Camera)';
@@ -309,7 +319,7 @@
 
       if (!gameActive) return;
 
-      // Anti-Gravity Jump Physics (Low Gravity = 0.55)
+      // Anti-Gravity Jump Physics
       if (isJumping) {
         jumpY += velY;
         velY -= 0.55;
@@ -320,7 +330,7 @@
         }
       }
 
-      // Update & Draw Trains and Coins (back to front)
+      // Update & Draw Trains and Coins
       items.sort((a, b) => a.z - b.z);
       for (let i = items.length - 1; i >= 0; i--) {
         const it = items[i];
@@ -353,20 +363,16 @@
           const tx = p.x - tw / 2;
           const ty = p.y - th;
 
-          // Train Body
           ctx.fillStyle = it.color;
           ctx.fillRect(tx, ty, tw, th);
-          // Windshield
           ctx.fillStyle = '#80d8ff';
           ctx.fillRect(tx + tw * 0.12, ty + th * 0.12, tw * 0.76, th * 0.32);
-          // Headlights
           ctx.fillStyle = '#ffff00';
           ctx.beginPath();
           ctx.arc(tx + tw * 0.25, ty + th * 0.75, 10 * p.scale, 0, Math.PI * 2);
           ctx.arc(tx + tw * 0.75, ty + th * 0.75, 10 * p.scale, 0, Math.PI * 2);
           ctx.fill();
 
-          // Collision Check
           if (it.z > 0.83 && it.z < 0.93 && it.lane === currentLane && jumpY < 110) {
             playSound('crash');
             score = 0;
@@ -387,19 +393,16 @@
       const charH = isDucking ? 55 : 105;
       const charW = 54;
 
-      // Shadow
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath();
       ctx.ellipse(playerX, targetPos.y + 4, 32, 10, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Backpack & Hoodie
       ctx.fillStyle = '#ffea00';
       ctx.fillRect(playerX - charW/2 - 6, py - charH * 0.75, charW + 12, charH * 0.45);
       ctx.fillStyle = '#ff3d00';
       ctx.fillRect(playerX - charW/2, py - charH * 0.8, charW, charH * 0.65);
 
-      // Head & Blue Cap
       if (!isDucking) {
         ctx.fillStyle = '#ffcc80';
         ctx.beginPath();
