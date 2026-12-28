@@ -5,66 +5,73 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>Home Subway Runner</title>
   <style>
-    body { margin: 0; overflow: hidden; background: #1a237e; font-family: sans-serif; }
-    #cam { position: absolute; bottom: 12px; right: 12px; width: 120px; border: 3px solid #fff; border-radius: 12px; transform: scaleX(-1); z-index: 10; }
+    body { margin: 0; overflow: hidden; background: #1a237e; font-family: sans-serif; touch-action: none; }
+    #cam { position: absolute; bottom: 12px; right: 12px; width: 110px; border: 3px solid #fff; border-radius: 12px; transform: scaleX(-1); z-index: 10; background: #000; }
     #hud { position: absolute; top: 15px; left: 20px; z-index: 10; color: #fff; text-shadow: 2px 2px 4px #000; }
     .stat { font-size: 24px; font-weight: bold; color: #ffeb3b; margin-bottom: 4px; }
+    #status { font-size: 13px; color: #80d8ff; margin-top: 4px; }
     #recalBtn { position: absolute; top: 15px; right: 15px; padding: 10px 14px; font-size: 14px; font-weight: bold; background: #00e676; color: #000; border: none; border-radius: 8px; cursor: pointer; z-index: 15; display: none; }
-    #overlay { position: absolute; inset: 0; background: rgba(10, 15, 40, 0.88); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; color: white; text-align: center; padding: 20px; }
-    #startBtn { padding: 16px 34px; font-size: 22px; font-weight: bold; background: #ff5722; color: white; border: none; border-radius: 12px; cursor: pointer; margin-top: 20px; }
+    #overlay { position: absolute; inset: 0; background: rgba(10, 15, 40, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; color: white; text-align: center; padding: 20px; }
+    #startBtn { padding: 18px 36px; font-size: 22px; font-weight: bold; background: #ff5722; color: white; border: none; border-radius: 12px; cursor: pointer; margin-top: 20px; }
   </style>
-  <script src="https://cloudflare.com"></script>
-  <script src="https://jsdelivr.net"></script>
-  <script src="https://jsdelivr.net"></script>
+  <script src="https://unpkg.com"></script>
+  <script src="https://unpkg.com" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com" crossorigin="anonymous"></script>
 </head>
 <body>
   <div id="hud">
     <div class="stat">Coins: <span id="coins">0</span></div>
     <div class="stat" style="color:#fff; font-size:18px;">Score: <span id="score">0</span></div>
+    <div id="status">Ready</div>
   </div>
   <button id="recalBtn">Reset Kid Height</button>
   
   <div id="overlay">
-    <h1 style="font-size: 32px; margin-bottom: 8px; color: #ffeb3b;">SUBWAY HOME RUNNER</h1>
-    <p>Step back until your shoulders appear in the camera box.<br><b>Step Left/Right</b> to switch tracks &bull; <b>Jump</b> for Anti-Gravity &bull; <b>Squat</b> to duck!</p>
+    <h1 style="font-size: 30px; margin-bottom: 8px; color: #ffeb3b;">SUBWAY HOME RUNNER</h1>
+    <p><b>Motion:</b> Step Left/Right, Jump, or Squat in front of camera.<br><b>Backup:</b> Swipe or use Arrow Keys anytime!</p>
     <button id="startBtn">Start Camera &amp; Play</button>
   </div>
 
-  <video id="cam" autoplay playsinline></video>
+  <video id="cam" autoplay playsinline muted></video>
 
   <script>
-    // 1. Sound Synthesizer
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    function playSound(type) {
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      const now = audioCtx.currentTime;
+    const statusEl = document.getElementById('status');
 
-      if (type === 'coin') {
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(987, now);
-        osc.frequency.setValueAtTime(1318, now + 0.07);
-        gain.gain.setValueAtTime(0.15, now);
-        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
-        osc.start(now); osc.stop(now + 0.25);
-      } else if (type === 'jump') {
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(220, now);
-        osc.frequency.exponentialRampToValueAtTime(600, now + 0.25);
-        gain.gain.setValueAtTime(0.2, now);
-        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
-        osc.start(now); osc.stop(now + 0.25);
-      } else if (type === 'crash') {
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(150, now);
-        osc.frequency.exponentialRampToValueAtTime(40, now + 0.4);
-        gain.gain.setValueAtTime(0.25, now);
-        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
-        osc.start(now); osc.stop(now + 0.4);
-      }
+    // 1. Sound Synthesizer
+    let audioCtx = null;
+    function playSound(type) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        const now = audioCtx.currentTime;
+
+        if (type === 'coin') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(987, now);
+          osc.frequency.setValueAtTime(1318, now + 0.07);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+          osc.start(now); osc.stop(now + 0.25);
+        } else if (type === 'jump') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.exponentialRampToValueAtTime(600, now + 0.25);
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+          osc.start(now); osc.stop(now + 0.25);
+        } else if (type === 'crash') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(150, now);
+          osc.frequency.exponentialRampToValueAtTime(40, now + 0.4);
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+          osc.start(now); osc.stop(now + 0.4);
+        }
+      } catch (e) {}
     }
 
     // 2. 3D Scene Setup
@@ -138,6 +145,20 @@
     let score = 0;
     let gameActive = false;
 
+    function triggerJump() {
+      if (!isJumping) {
+        velocityY = 0.23;
+        isJumping = true;
+        isDucking = false;
+        playSound('jump');
+      }
+    }
+
+    function triggerDuck() {
+      isDucking = true;
+      setTimeout(() => { isDucking = false; }, 700);
+    }
+
     function createTrain(laneX) {
       const trainGroup = new THREE.Group();
       const colors = [0x1565c0, 0xc62828, 0x2e7d32, 0x6a1b9a];
@@ -179,47 +200,81 @@
       createCoinRow(lanes[coinLane]);
     }, 1700);
 
-    // 5. Camera Motion Tracking
-    let baseShoulderY = null;
-    const videoElement = document.getElementById('cam');
-    document.getElementById('recalBtn').onclick = () => { baseShoulderY = null; };
-
-    const pose = new Pose({ locateFile: (file) => `https://jsdelivr.net{file}` });
-    pose.setOptions({ modelComplexity: 0, smoothLandmarks: true, minDetectionConfidence: 0.5 });
-
-    pose.onResults((results) => {
-      if (!results.poseLandmarks) return;
-      const lShoulder = results.poseLandmarks[11];
-      const rShoulder = results.poseLandmarks[12];
-      const centerX = (lShoulder.x + rShoulder.x) / 2;
-      const centerY = (lShoulder.y + rShoulder.y) / 2;
-
-      if (!baseShoulderY) baseShoulderY = centerY;
-
-      if (centerX > 0.60) currentLane = 0;
-      else if (centerX < 0.40) currentLane = 2;
-      else currentLane = 1;
-
-      if (centerY < baseShoulderY - 0.075 && !isJumping) {
-        velocityY = 0.23;
-        isJumping = true;
-        playSound('jump');
-      }
-      isDucking = centerY > baseShoulderY + 0.075;
+    // 5. Keyboard & Touch Swipe Backup Controls
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' && currentLane > 0) currentLane--;
+      if (e.key === 'ArrowRight' && currentLane < 2) currentLane++;
+      if (e.key === 'ArrowUp' || e.key === ' ') triggerJump();
+      if (e.key === 'ArrowDown') triggerDuck();
     });
 
-    document.getElementById('startBtn').onclick = () => {
+    let touchStartX = 0, touchStartY = 0;
+    window.addEventListener('touchstart', (e) => {
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    });
+    window.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        if (dx < -30 && currentLane > 0) currentLane--;
+        if (dx > 30 && currentLane < 2) currentLane++;
+      } else {
+        if (dy < -30) triggerJump();
+        if (dy > 30) triggerDuck();
+      }
+    });
+
+    // 6. Camera Motion Tracking
+    let baseShoulderY = null;
+    const videoElement = document.getElementById('cam');
+    document.getElementById('recalBtn').onclick = () => { baseShoulderY = null; statusEl.innerText = 'Height reset!'; };
+
+    async function startCameraTracking() {
+      try {
+        statusEl.innerText = 'Starting camera...';
+        const pose = new Pose({
+          locateFile: (file) => `https://unpkg.com{file}`
+        });
+        pose.setOptions({ modelComplexity: 0, smoothLandmarks: true, minDetectionConfidence: 0.5 });
+
+        pose.onResults((results) => {
+          if (!results.poseLandmarks) return;
+          statusEl.innerText = 'Body tracked!';
+          const lShoulder = results.poseLandmarks[11];
+          const rShoulder = results.poseLandmarks[12];
+          const centerX = (lShoulder.x + rShoulder.x) / 2;
+          const centerY = (lShoulder.y + rShoulder.y) / 2;
+
+          if (!baseShoulderY) baseShoulderY = centerY;
+
+          if (centerX > 0.60) currentLane = 0;
+          else if (centerX < 0.40) currentLane = 2;
+          else currentLane = 1;
+
+          if (centerY < baseShoulderY - 0.075) triggerJump();
+          isDucking = centerY > baseShoulderY + 0.075;
+        });
+
+        const cam = new Camera(videoElement, {
+          onFrame: async () => { await pose.send({ image: videoElement }); },
+          width: 320,
+          height: 240
+        });
+        await cam.start();
+      } catch (err) {
+        statusEl.innerText = 'Swipe/Keys active (Camera blocked)';
+      }
+    }
+
+    document.getElementById('startBtn').addEventListener('click', () => {
       document.getElementById('overlay').style.display = 'none';
       document.getElementById('recalBtn').style.display = 'block';
       gameActive = true;
-      const cam = new Camera(videoElement, {
-        onFrame: async () => { await pose.send({ image: videoElement }); },
-        width: 320, height: 240
-      });
-      cam.start();
-    };
+      startCameraTracking();
+    });
 
-    // 6. Game Loop
+    // 7. Game Loop
     function animate() {
       requestAnimationFrame(animate);
       if (!gameActive) { renderer.render(scene, camera); return; }
