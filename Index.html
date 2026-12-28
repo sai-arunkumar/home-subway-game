@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Home Subway Surfers</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #1a237e; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    #cam { position: absolute; bottom: 12px; right: 12px; width: 130px; border: 3px solid #fff; border-radius: 12px; transform: scaleX(-1); z-index: 10; box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+    #hud { position: absolute; top: 15px; left: 20px; z-index: 10; color: #fff; text-shadow: 2px 2px 4px #000; }
+    .stat { font-size: 26px; font-weight: 800; color: #ffeb3b; margin-bottom: 4px; }
+    #recalBtn { position: absolute; top: 15px; right: 15px; padding: 10px 16px; font-size: 14px; font-weight: bold; background: #00e676; color: #000; border: none; border-radius: 8px; cursor: pointer; z-index: 15; display: none; }
+    #overlay { position: absolute; inset: 0; background: rgba(10, 15, 40, 0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; color: white; text-align: center; padding: 20px; }
+    #startBtn { padding: 18px 38px; font-size: 24px; font-weight: bold; background: linear-gradient(45deg, #ff5722, #ff9800); color: white; border: none; border-radius: 14px; cursor: pointer; box-shadow: 0 6px 20px rgba(255,87,34,0.5); margin-top: 20px; }
+    p { max-width: 400px; line-height: 1.5; color: #cfd8dc; }
+  </style>
+  <script src="https://cloudflare.com"></script>
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://jsdelivr.net"></script>
+</head>
+<body>
+  <div id="hud">
+    <div class="stat">🪙 Coins: <span id="coins">0</span></div>
+    <div class="stat" style="color:#fff; font-size:20px;">🏃 Score: <span id="score">0</span></div>
+  </div>
+  <button id="recalBtn">🔄 Reset Kid Height</button>
+  
+  <div id="overlay">
+    <h1 style="font-size: 36px; margin-bottom: 5px; color: #ffeb3b;">SUBWAY HOME RUNNER</h1>
+    <p>Step back until your shoulders appear in the camera box.<br><b>Step Left/Right</b> to switch tracks • <b>Jump</b> for Anti-Gravity • <b>Squat</b> to duck!</p>
+    <button id="startBtn">▶ Start Camera & Play</button>
+  </div>
+
+  <video id="cam" autoplay playsinline></video>
+
+  <script>
+    // --- 1. BUILT-IN SOUND SYNTHESIZER (Zero External Audio Files) ---
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(type) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      const now = audioCtx.currentTime;
+
+      if (type === 'coin') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(987, now);
+        osc.frequency.setValueAtTime(1318, now + 0.07);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+        osc.start(now); osc.stop(now + 0.25);
+      } else if (type === 'jump') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(600, now + 0.25);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+        osc.start(now); osc.stop(now + 0.25);
+      } else if (type === 'crash') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(150, now);
+        osc.frequency.exponentialRampToValueAtTime(40, now + 0.4);
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+        osc.start(now); osc.stop(now + 0.4);
+      }
+    }
+
+    // --- 2. 3D WORLD & SKYBOX ---
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x4fc3f7);
+    scene.fog = new THREE.Fog(0x4fc3f7, 25, 75);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 4.5, 8.5);
+    camera.lookAt(0, 1.2, -6);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // Lights
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    dirLight.position.set(5, 12, 8);
+    scene.add(dirLight);
+
+    // Ground & 3 Railway Tracks
+    const lanes = [-2.4, 0, 2.4];
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(14, 140), new THREE.MeshLambertMaterial({ color: 0x546e7a }));
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    // Grass borders
+    [-8.5, 8.5].forEach(x => {
+      const grass = new THREE.Mesh(new THREE.PlaneGeometry(3, 140), new THREE.MeshLambertMaterial({ color: 0x4caf50 }));
+      grass.rotation.x = -Math.PI / 2;
+      grass.position.set(x, 0.01, 0);
+      scene.add(grass);
+    });
+
+    // Rails & Sleepers
+    const sleepers = [];
+    for (let z = 10; z > -80; z -= 2.5) {
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.08, 0.35), new THREE.MeshLambertMaterial({ color: 0x5d4037 }));
+      tie.position.set(0, 0.04, z);
+      scene.add(tie);
+      sleepers.push(tie);
+    }
+    lanes.forEach(lx => {
+      [-0.55, 0.55].forEach(offset => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 140), new THREE.MeshStandardMaterial({ color: 0xb0bec5, metalness: 0.7 }));
+        rail.position.set(lx + offset, 0.1, -30);
+        scene.add(rail);
+      });
+    });
+
+    // --- 3. 3D KID CHARACTER MODEL ---
+    const player = new THREE.Group();
+    const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.0, 0.5), new THREE.MeshLambertMaterial({ color: 0xff3d00 })); // Red Hoodie
+    bodyMesh.position.y = 0.8;
+    const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), new THREE.MeshLambertMaterial({ color: 0xffcc80 })); // Head
+    headMesh.position.y = 1.65;
+    const capMesh = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.25, 0.75), new THREE.MeshLambertMaterial({ color: 0x2979ff })); // Blue Cap
+    capMesh.position.set(0, 1.95, 0.08);
+    const bagMesh = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.3), new THREE.MeshLambertMaterial({ color: 0xffea00 })); // Yellow Backpack
+    bagMesh.position.set(0, 0.85, 0.35);
+    player.add(bodyMesh, headMesh, capMesh, bagMesh);
+    scene.add(player);
+
+    // --- 4. GAME OBJECTS (TRAINS & COINS) ---
+    let obstacles = [];
+    let coinsList = [];
+    let currentLane = 1;
+    let velocityY = 0;
+    let isJumping = false;
+    let isDucking = false;
+    let coinCount = 0;
+    let score = 0;
+    let gameActive = false;
+
+    function createTrain(laneX) {
+      const trainGroup = new THREE.Group();
+      const colors = [0x1565c0, 0xc62828, 0x2e7d32, 0x6a1b9a];
+      const color = colors[Math.floor(Math.random() * colors.length)];
+      
+      // Main carriage
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.0, 4.5), new THREE.MeshLambertMaterial({ color }));
+      hull.position.y = 1.05;
+      // Front Windshield
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.65, 0.1), new THREE.MeshBasicMaterial({ color: 0x80d8ff }));
+      glass.position.set(0, 1.45, 2.26);
+      // Headlights
+      [-0.5, 0.5].forEach(hx => {
+        const light = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.1, 12), new THREE.MeshBasicMaterial({ color: 0xffff00 }));
+        light.rotation.x = Math.PI / 2;
+        light.position.set(hx, 0.65, 2.26);
+        trainGroup.add(light);
+      });
+      trainGroup.add(hull, glass);
+      trainGroup.position.set(laneX, 0, -65);
+      scene.add(trainGroup);
+      obstacles.push(trainGroup);
+    }
+
+    function createCoinRow(laneX) {
+      for (let i = 0; i < 4; i++) {
+        const coin = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.35, 0.35, 0.12, 16),
+          new THREE.MeshStandardMaterial({ color: 0xffd600, metalness: 0.6, roughness: 0.2 })
+        );
+        coin.rotation.x = Math.PI / 2;
+        coin.position.set(laneX, 0.9, -65 - (i * 2.2));
+        scene.add(coin);
+        coinsList.push(coin);
+      }
+    }
+
+    setInterval(() => {
+      if (!gameActive) return;
+      const trainLane = Math.floor(Math.random() * 3);
+      createTrain(lanes[trainLane]);
+      
+      // Spawn coins in a different lane
+      const coinLane = (trainLane + 1 + Math.floor(Math.random() * 2)) % 3;
+      createCoinRow(lanes[coinLane]);
+    }, 1700);
+
+    // --- 5. MOTION TRACKING (MEDIAPIPE POSE) ---
+    let baseShoulderY = null;
+    const videoElement = document.getElementById('cam');
+
+    document.getElementById('recalBtn').onclick = () => { baseShoulderY = null; };
+
+    const pose = new Pose({ locateFile: (file) => `https://jsdelivr.net{file}` });
+    pose.setOptions({ modelComplexity: 0, smoothLandmarks: true, minDetectionConfidence: 0.5 });
+
+    pose.onResults((results) => {
+      if (!results.poseLandmarks) return;
+      const lShoulder = results.poseLandmarks[11];
+      const rShoulder = results.poseLandmarks[12];
+      const centerX = (lShoulder.x + rShoulder.x) / 2;
+      const centerY = (lShoulder.y + rShoulder.y) / 2;
+
+      if (!baseShoulderY) baseShoulderY = centerY;
+
+      // Left / Right Lanes (Mirrored)
+      if (centerX > 0.60) currentLane = 0;
+      else if (centerX < 0.40) currentLane = 2;
+      else currentLane = 1;
+
+      // Anti-Gravity Jump
+      if (centerY < baseShoulderY - 0.075 && !isJumping) {
+        velocityY = 0.23;
+        isJumping = true;
+        playSound('jump');
+      }
+
+      // Squat / Duck
+      isDucking = centerY > baseShoulderY + 0.075;
+    });
+
+    document.getElementById('startBtn').onclick = () => {
+      document.getElementById('overlay').style.display = 'none';
+      document.getElementById('recalBtn').style.display = 'block';
+      gameActive = true;
+      const cam = new Camera(videoElement, {
+        onFrame: async () => { await pose.send({ image: videoElement }); },
+        width: 320, height: 240
+      });
+      cam.start();
+    };
+
+    // --- 6. MAIN GAME LOOP ---
+    function animate() {
+      requestAnimationFrame(animate);
+      if (!gameActive) { renderer.render(scene, camera); return; }
+
+      const speed = 0.32;
+
+      // Move railway sleepers for speed illusion
+      sleepers.forEach(tie => {
+        tie.position.z += speed;
+        if (tie.position.z > 10) tie.position.z = -80;
+      });
+
+      // Smooth lane slide & tilt
+      const targetX = lanes[currentLane];
+      player.rotation.z = (player.position.x - targetX) * 0.25;
+      player.position.x += (targetX - player.position.x) * 0.2;
+
+      // Anti-Gravity Jump Physics (Low Gravity = 0.0065)
+      player.position.y += velocityY;
+      if (player.position.y > 0) {
+        velocityY -= 0.0065;
+      } else {
+        player.position.y = 0;
+        velocityY = 0;
+        isJumping = false;
+      }
+
+      // Duck scale
+      player.scale.y = isDucking ? 0.48 : 1;
+
+      // Update Coins
+      for (let i = coinsList.length - 1; i >= 0; i--) {
+        const c = coinsList[i];
+        c.position.z += speed;
+        c.rotation.z += 0.08;
+
+        if (Math.abs(c.position.z - player.position.z) < 1.0 &&
+            Math.abs(c.position.x - player.position.x) < 0.9 &&
+            Math.abs(c.position.y - (player.position.y + 0.8)) < 1.2) {
+          playSound('coin');
+          coinCount++;
+          score += 50;
+          document.getElementById('coins').innerText = coinCount;
+          scene.remove(c);
+          coinsList.splice(i, 1);
+          continue;
+        }
+        if (c.position.z > 12) {
+          scene.remove(c);
+          coinsList.splice(i, 1);
+        }
+      }
+
+      // Update Trains
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const t = obstacles[i];
+        t.position.z += speed;
+
+        if (Math.abs(t.position.z - player.position.z) < 2.2 &&
+            Math.abs(t.position.x - player.position.x) < 0.9 &&
+            player.position.y < 1.85) {
+          playSound('crash');
+          score = 0;
+          coinCount = 0;
+          document.getElementById('coins').innerText = 0;
+          scene.remove(t);
+          obstacles.splice(i, 1);
+          continue;
+        }
+        if (t.position.z > 14) {
+          scene.remove(t);
+          obstacles.splice(i, 1);
+        }
+      }
+
+      score += 1;
+      document.getElementById('score').innerText = Math.floor(score / 5);
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
